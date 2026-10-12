@@ -7,6 +7,7 @@
 
 usage: rasterless.py IN [IN ...] [-o OUT] [--colors N] [--design] [--keep-bg] [--preview]
 
+  IN           an image, or a folder of images
   -o OUT       output file, or a folder (required form for several inputs); default: next to IN
   --colors N   force exactly N icon colors instead of auto-detecting
   --design     exact colors + width/height (for Figma/Illustrator); default is web-ready
@@ -15,16 +16,16 @@ usage: rasterless.py IN [IN ...] [-o OUT] [--colors N] [--design] [--keep-bg] [-
 """
 import argparse
 import io
+import sys
 import tempfile
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter, ImageOps
 
 try:
     import potrace
 except ImportError:  # no pip in web sandboxes: use the bundled copy
-    import sys
     sys.path.insert(0, str(Path(__file__).resolve().parent / "vendor"))
     import potrace
 try:
@@ -56,7 +57,7 @@ OPT_TOL = 0.2     # potrace curve tolerance
 def load(path):
     im = Image.open(path)
     lossy = "jpeg" if im.format == "JPEG" else "webp" if im.format == "WEBP" and _webp_lossy(Path(path).read_bytes()) else None
-    return im.convert("RGBA"), lossy
+    return ImageOps.exif_transpose(im).convert("RGBA"), lossy
 
 
 def _webp_lossy(data):
@@ -74,7 +75,8 @@ def detect_background(rgba):
     """Return (transparent, bg_rgb)."""
     a = rgba[..., 3]
     border = np.concatenate([a[0], a[-1], a[:, 0], a[:, -1]])
-    if (border < 250).mean() > 0.5 or (a < 250).mean() > 0.05:
+    # see-through corners: a rounded app icon
+    if (border < 250).mean() > 0.5 or (a < 250).mean() > 0.05 or min(a[0, 0], a[0, -1], a[-1, 0], a[-1, -1]) < 128:
         return True, None
     rgb = rgba[..., :3].astype(np.float32)
     # corners first, then the border
@@ -106,9 +108,15 @@ def estimate_palette(rgba, transparent, bg, n_colors=None, lossy=None):
     icon_n = len(pts) if bg is None else int((((pts - bg) ** 2).sum(-1) >= merge ** 2).sum())
     if len(pts) < 16:  # nothing flat: use all solid pixels
         pts = rgb[a >= 128] if transparent else rgb.reshape(-1, 3)
+    solid = rgb[a >= 128] if transparent else rgb.reshape(-1, 3)
+    if bg is not None:
+        solid = solid[((solid - bg) ** 2).sum(-1) >= merge ** 2]
+    if not len(solid):  # empty image
+        return np.zeros((0, 3)), 0.0
 
-    if n_colors:  # forced count: plain k-means
-        centers = _peaks(pts, merge=0)[:n_colors]
+    if n_colors:  # forced count: plain k-means, icon pixels only
+        icon = pts if bg is None else pts[((pts - bg) ** 2).sum(-1) >= merge ** 2]
+        centers = _peaks(icon if len(icon) else solid, merge=0)[:n_colors]
     else:
         centers, counts = _peaks(pts, merge=merge, min_count=MIN_SHARE * icon_n, with_counts=True,
                                  step=8 if merge < MERGE_DIST else 16)
@@ -131,7 +139,7 @@ def estimate_palette(rgba, transparent, bg, n_colors=None, lossy=None):
         if grow:
             centers = _grow(rgb[opaque], centers, bg, grow)
     # unexplained share: high means gradients
-    d = np.min([((pts - c) ** 2).sum(-1) for c in centers], axis=0)
+    d = np.min([((pts - c) ** 2).sum(-1) for c in list(centers) + ([bg] if bg is not None else [])], axis=0)
     if len(pts) < 500:  # too few interior pixels to judge
         return centers, 0.0
     return centers, (d > 6 ** 2).mean()  # flat < 16%, gradients > 45%
@@ -370,7 +378,10 @@ def convert(src, dst, n_colors=None, design=False, keep_bg=False, preview=False)
         bg = None
     palette, unexplained = estimate_palette(rgba, transparent, bg, n_colors, lossy)
     if bg is not None:  # drop the background color
-        palette = np.array([c for c in palette if np.linalg.norm(c - bg) >= merge_dist(lossy, max(rgba.shape[:2]))]) if len(palette) > 1 else palette
+        palette = np.array([c for c in palette if np.linalg.norm(c - bg) >= merge_dist(lossy, max(rgba.shape[:2]))])
+    if not len(palette):
+        print(f"{src}: skipped, no artwork found")
+        return
     warn = ""
     if unexplained > 0.3:
         warn = f"gradient or shading detected ({unexplained:.0%} of pixels between flat colors): approximated with flat bands"
@@ -476,14 +487,36 @@ def main():
     ap.add_argument("--keep-bg", action="store_true")
     ap.add_argument("--preview", action="store_true")
     args = ap.parse_args()
+    run_batch(args, lambda f, dst: convert(f, dst, args.colors, args.design, args.keep_bg, args.preview))
+
+
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"}
+
+
+def run_batch(args, convert_one):
+    """Convert each input, a folder counts as its images; a failed file doesn't stop the rest."""
+    inputs = [str(p) for f in args.inputs for p in
+              (sorted(q for q in Path(f).iterdir() if q.suffix.lower() in IMAGE_EXTS) if Path(f).is_dir() else [Path(f)])]
     out_dir = None
-    if args.out and (len(args.inputs) > 1 or Path(args.out).is_dir() or args.out.endswith("/")):
+    if args.out and (len(inputs) > 1 or Path(args.out).is_dir() or args.out.endswith("/")):
         out_dir = Path(args.out)
         out_dir.mkdir(parents=True, exist_ok=True)
-    for f in args.inputs:
-        dst = out_dir / (Path(f).stem + ".svg") if out_dir else (args.out or Path(f).with_suffix(".svg"))
-        Path(dst).parent.mkdir(parents=True, exist_ok=True)
-        convert(f, dst, args.colors, args.design, args.keep_bg, args.preview)
+    used, failed = set(), 0
+    for f in inputs:
+        if out_dir:  # same stem twice: add the extension
+            name = Path(f).stem if Path(f).stem not in used else f"{Path(f).stem}-{Path(f).suffix.lstrip('.')}"
+            used.add(name)
+            dst = out_dir / (name + ".svg")
+        else:
+            dst = args.out or Path(f).with_suffix(".svg")
+        try:
+            Path(dst).parent.mkdir(parents=True, exist_ok=True)
+            convert_one(f, dst)
+        except Exception as e:
+            failed += 1
+            print(f"{f}: failed, {type(e).__name__}: {e}", file=sys.stderr)
+    if failed:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

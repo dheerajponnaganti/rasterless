@@ -7,6 +7,7 @@
 
 usage: rasterless_shaded.py IN [IN ...] [-o OUT] [--levels N] [--blur S] [--spheres] [--preview]
 
+  IN           an image, or a folder of images
   -o OUT       output file, or a folder (required form for several inputs); default: next to IN
   --levels N   gray bands (default 20); more = smoother shading and a bigger file
   --blur S     softening of band steps in px (default 1); 0 = hard bands
@@ -14,11 +15,12 @@ usage: rasterless_shaded.py IN [IN ...] [-o OUT] [--levels N] [--blur S] [--sphe
   --preview    also write a preview PNG (original | SVG render | mismatches in red) to a temp folder
 """
 import argparse
+import re
 from pathlib import Path
 
 import cv2
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 from scipy import ndimage
 
 import rasterless
@@ -40,7 +42,7 @@ def grad_t(px, py, fx, fy):
     return np.clip(1 / np.maximum(s, 1e-6), 0, 1)
 
 
-def find_spheres(g):
+def find_spheres(g, uid):
     """Find glossy balls and fit one shared gradient."""
     h, w = g.shape
     side = max(h, w)
@@ -72,7 +74,7 @@ def find_spheres(g):
     _, fx, fy, means, cnt = best
     means = np.interp(np.arange(nb), np.flatnonzero(cnt), means[cnt > 0])  # fill empty bins
     stops = "".join(f'<stop offset="{(i + 0.5) / nb:.3f}" stop-color="{gray(v)}"/>' for i, v in enumerate(means))
-    grad = f'<radialGradient id="sphere" fx="{0.5 + fx / 2:.3f}" fy="{0.5 + fy / 2:.3f}">{stops}</radialGradient>'
+    grad = f'<radialGradient id="{uid}-sphere" fx="{0.5 + fx / 2:.3f}" fy="{0.5 + fy / 2:.3f}">{stops}</radialGradient>'
     return spheres, grad
 
 
@@ -82,7 +84,7 @@ def gray(v):
 
 
 def convert(src, dst, levels=20, blur=1.0, spheres_on=False, preview=False):
-    img = Image.open(src).convert("RGBA")
+    img = ImageOps.exif_transpose(Image.open(src)).convert("RGBA")
     rgba = np.asarray(img)
     transparent, bg = rasterless.detect_background(rgba)
     flat = np.asarray(Image.alpha_composite(Image.new("RGBA", img.size, "white"), img).convert("RGB")).astype(float)
@@ -94,9 +96,11 @@ def convert(src, dst, levels=20, blur=1.0, spheres_on=False, preview=False):
     g = flat.mean(-1).astype(np.uint8)
     h, w = g.shape
     k = max(h, w) / REF
-    scale = int(min(4, max(2, np.ceil(1024 / max(h, w)))))
+    # big inputs already carry the detail; 2x would cost minutes and GBs
+    scale = 1 if max(h, w) > 2048 else int(min(4, max(2, np.ceil(1024 / max(h, w)))))
 
-    spheres, grad = find_spheres(g) if spheres_on else ([], "")
+    uid = "rl-" + re.sub(r"[^A-Za-z0-9_-]", "", Path(dst).stem)  # unique ids, for inlining several SVGs
+    spheres, grad = find_spheres(g, uid) if spheres_on else ([], "")
     s = g
     for _ in range(6):  # edge-preserving smoothing
         s = cv2.bilateralFilter(s, 0, 15, max(2.0, 8 * k))
@@ -139,17 +143,17 @@ def convert(src, dst, levels=20, blur=1.0, spheres_on=False, preview=False):
         if sel.any():
             m = ext if not layers else ext & (band <= b)
             layers.append(f'<path fill="{gray(np.median(s[sel]))}" d="{trace(m)}"/>')
-    soft = f'<filter id="soft" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation="{blur:g}"/></filter>'
+    soft = f'<filter id="{uid}-soft" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation="{blur:g}"/></filter>'
     body = "".join(layers)
     if blur > 0:
-        body = f'<g clip-path="url(#outline)"><g filter="url(#soft)">{body}</g></g>'
+        body = f'<g clip-path="url(#{uid}-outline)"><g filter="url(#{uid}-soft)">{body}</g></g>'
     else:
         soft = ""
     top = f'<path fill="{gray(np.median(s[light]))}" d="{trace(light)}"/>' if light.any() else ""
     balls = "".join(f'<circle cx="{x:g}" cy="{y:g}" r="{r:g}"/>' for x, y, r in spheres)
-    balls = f'<g fill="url(#sphere)">{balls}</g>' if balls else ""
+    balls = f'<g fill="url(#{uid}-sphere)">{balls}</g>' if balls else ""
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}">'
-           f'<defs>{grad}<clipPath id="outline"><path d="{trace(fg)}"/></clipPath>{soft}</defs>'
+           f'<defs>{grad}<clipPath id="{uid}-outline"><path d="{trace(fg)}"/></clipPath>{soft}</defs>'
            f'{body}{top}{balls}</svg>\n')
     Path(dst).write_text(svg)
 
@@ -168,14 +172,7 @@ def main():
     ap.add_argument("--spheres", action="store_true")
     ap.add_argument("--preview", action="store_true")
     args = ap.parse_args()
-    out_dir = None
-    if args.out and (len(args.inputs) > 1 or Path(args.out).is_dir() or args.out.endswith("/")):
-        out_dir = Path(args.out)
-        out_dir.mkdir(parents=True, exist_ok=True)
-    for f in args.inputs:
-        dst = out_dir / (Path(f).stem + ".svg") if out_dir else (args.out or Path(f).with_suffix(".svg"))
-        Path(dst).parent.mkdir(parents=True, exist_ok=True)
-        convert(f, dst, args.levels, args.blur, args.spheres, args.preview)
+    rasterless.run_batch(args, lambda f, dst: convert(f, dst, args.levels, args.blur, args.spheres, args.preview))
 
 
 if __name__ == "__main__":

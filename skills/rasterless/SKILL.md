@@ -28,7 +28,8 @@ Two scripts:
 python3 <skill-dir>/scripts/rasterless.py INPUT.png --preview
 ```
 
-- Several files or a glob work: `rasterless.py icons/*.png -o svg/ --preview`. With `-o` pointing at a folder, every SVG goes there. Without `-o`, each SVG lands next to its input.
+- Several files, a glob, or a folder work: `rasterless.py icons/ -o svg/ --preview`. With `-o` pointing at a folder, every SVG goes there. Without `-o`, each SVG lands next to its input.
+- In a batch, a file that cannot be read prints `failed`, the rest still convert, and the run exits with code 1. Two inputs with the same name (`logo.png`, `logo.jpg`) become `logo.svg` and `logo-jpg.svg`. An empty image prints `skipped, no artwork found`.
 - `-o out.svg` names the output for a single input.
 - `--preview` writes the preview PNGs to a temp folder and prints each path, so the output folder holds only the SVGs.
 - In a terminal that has `uv` (Claude Code, Codex), run `uv run <skill-dir>/scripts/rasterless.py ...` instead of `python3`. The script declares its own dependencies, so `uv` installs them on first run.

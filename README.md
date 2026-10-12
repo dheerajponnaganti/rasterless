@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/dheerajponnaganti/rasterless/releases/latest"><img src="https://img.shields.io/badge/version-0.1.0-FF6B4A?style=flat-square" alt="version 0.1.0"></a>
+  <a href="https://github.com/dheerajponnaganti/rasterless/releases/latest"><img src="https://img.shields.io/badge/version-0.1.1-FF6B4A?style=flat-square" alt="version 0.1.1"></a>
   <a href="#install"><img src="https://img.shields.io/badge/Claude_Code-plugin-14142B?style=flat-square" alt="Claude Code plugin"></a>
   <a href="#install"><img src="https://img.shields.io/badge/Claude.ai-skill-14142B?style=flat-square" alt="Claude.ai skill"></a>
   <a href="#install"><img src="https://img.shields.io/badge/ChatGPT-skill-14142B?style=flat-square" alt="ChatGPT skill"></a>
@@ -209,7 +209,7 @@ Prefix each command with `uv run skills/rasterless/scripts/` (or `python3 skills
 |---|---|
 | `rasterless.py logo.png` | Writes `logo.svg` next to `logo.png` |
 | `rasterless.py logo.png -o brand/mark.svg` | Writes the SVG to a path you choose |
-| `rasterless.py icons/*.png -o svg/` | Converts many files at once into the `svg/` folder |
+| `rasterless.py icons/ -o svg/` | Converts a whole folder (or a list of files) into the `svg/` folder. A file that fails is reported and skipped |
 | `rasterless.py logo.png --preview` | Also saves a side-by-side check image and prints where it is |
 | `rasterless.py app-icon.png --keep-bg --design` | Keeps the colored square and writes exact colors for a design tool |
 | `rasterless_shaded.py art.png --spheres --preview` | Shaded mode for grayscale 3D art, with glossy balls as real gradients |
