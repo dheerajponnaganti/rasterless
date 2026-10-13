@@ -1,5 +1,5 @@
 {
   "name": "rasterless",
-  "version": "0.1.1",
-  "description": "PNG to SVG with AI. Turns PNG, JPG, and WebP icons, logos, and flat art into small, clean SVG files, plus a shaded mode for grayscale 3D art."
+  "version": "0.2.0",
+  "description": "PNG to SVG with AI. Turns PNG, JPG, and WebP icons, logos, and flat art into small, clean SVG files built from whole objects in named groups that your AI plans, plus a shaded mode for grayscale 3D art."
 }

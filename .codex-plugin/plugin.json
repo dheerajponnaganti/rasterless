@@ -1,7 +1,7 @@
 {
   "name": "rasterless",
-  "version": "0.1.1",
-  "description": "PNG to SVG with AI. Turns PNG, JPG, and WebP icons, logos, and flat art into small, clean SVG files, plus a shaded mode for grayscale 3D art.",
+  "version": "0.2.0",
+  "description": "PNG to SVG with AI. Turns PNG, JPG, and WebP icons, logos, and flat art into small, clean SVG files built from whole objects in named groups that your AI plans, plus a shaded mode for grayscale 3D art.",
   "author": {
     "name": "Dheeraj Ponnaganti",
     "url": "https://github.com/dheerajponnaganti"
@@ -27,7 +27,7 @@
   "interface": {
     "displayName": "Rasterless",
     "shortDescription": "PNG to SVG with AI",
-    "longDescription": "Turns PNG, JPG, and WebP icons, logos, and flat art into small, clean SVG files with one path per color. Each result is rendered back and compared with the original, so you see how close it is. A shaded mode handles grayscale 3D art. Runs locally on your files and sends nothing anywhere.",
+    "longDescription": "Turns PNG, JPG, and WebP icons, logos, and flat art into small, clean SVG files built the way a designer builds them: one layer per object, whole shapes underneath, and named groups that your AI plans from a numbered layer map. Each result is rendered back and compared with the original, so you see how close it is. A shaded mode handles grayscale 3D art. Runs locally on your files and sends nothing anywhere.",
     "developerName": "Dheeraj Ponnaganti",
     "category": "Creativity",
     "capabilities": [

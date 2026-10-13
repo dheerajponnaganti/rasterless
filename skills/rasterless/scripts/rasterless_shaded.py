@@ -158,7 +158,7 @@ def convert(src, dst, levels=20, blur=1.0, spheres_on=False, preview=False):
     Path(dst).write_text(svg)
 
     backdrop = (128, 128, 128) if transparent else tuple(int(v) for v in bg)
-    check = rasterless.verify_note(img, svg, dst, preview, backdrop)
+    check = rasterless.verify_note(img, svg, dst, preview, backdrop, fallback=False)
     print(f"{dst}: shaded, {len(layers)} gray bands" + (f", {len(spheres)} spheres" if spheres_on else "")
           + f", {len(svg.encode()) / 1024:.1f} KB, {check}")
 

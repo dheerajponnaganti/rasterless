@@ -1,6 +1,6 @@
 interface:
   display_name: Rasterless
-  short_description: PNG to SVG with AI. Icons, logos, and flat art into small, clean SVG files.
+  short_description: PNG to SVG with AI. Icons, logos, and flat art into small, clean SVG files with named objects and groups.
   icon_small: assets/icon.svg
   icon_large: assets/icon.svg
 policy:

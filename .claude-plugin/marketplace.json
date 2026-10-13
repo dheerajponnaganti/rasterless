@@ -8,7 +8,7 @@
     {
       "name": "rasterless",
       "source": "./",
-      "description": "PNG to SVG with AI: icons, logos, and flat art into small, clean SVG files."
+      "description": "PNG to SVG with AI: icons, logos, and flat art into small, clean SVG files with named objects and groups."
     }
   ]
 }
